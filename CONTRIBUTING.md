@@ -14,18 +14,20 @@ consider sending the fix upstream too.
 
 ## Set up
 
-1. Install JDK 17 and the Android SDK (platform 36, build-tools 36).
+1. Install JDK 25 and the Android SDK (platform 36, build-tools 36). The Gradle wrapper fetches
+   Gradle 9.9.4; you do not need a local Gradle.
 2. Clone this repo as `android/` and [OsmAnd-resources](https://github.com/osmandapp/OsmAnd-resources)
    as `resources/` in the same parent folder. The build reads `../../resources` relative to
    `android/OsmAnd`.
 3. Create `android/local.properties` with `sdk.dir=<path to your SDK>`.
 4. Keep `ANDROID_NDK` unset. If it is set, the build tries to compile the native core from other
    repos.
-5. Build: `./gradlew -Dorg.gradle.jvmargs=-Xmx4g assembleAndroidFullLegacyArm64Debug`
+5. Build: `./gradlew assembleAndroidFullLegacyArm64Debug`
 
 ## Test
 
-- Pure Java tests: `./gradlew :OsmAnd-java:test`
+- Pure Java tests: `./gradlew :OsmAnd-java:test`. CI also sets `OSMAND_SEARCH_COMPAT=1` to run
+  the search compatibility tests against real maps.
 - One test class: `./gradlew :OsmAnd-java:test --tests 'net.osmand.router.ApproximationTest'`
 - Shared Kotlin tests: `./gradlew :OsmAnd-shared:jvmTest`
 - Instrumented tests (device or emulator running): `./gradlew :OsmAnd:connectedDebugAndroidTest`

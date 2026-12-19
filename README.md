@@ -10,10 +10,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/drawnway/drawnway-android/actions/workflows/build.yml"><img alt="Build" src="https://github.com/drawnway/drawnway-android/actions/workflows/build.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
   <img alt="Platform: Android" src="https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white">
   <img alt="Min SDK 24" src="https://img.shields.io/badge/minSdk-24-3DDC84">
   <img alt="Kotlin and Java" src="https://img.shields.io/badge/Kotlin%20%7C%20Java-7F52FF?logo=kotlin&logoColor=white">
+  <img alt="Built with JDK 25" src="https://img.shields.io/badge/JDK-25-E76F00?logo=openjdk&logoColor=white">
   <img alt="Status: early development" src="https://img.shields.io/badge/status-early%20development-orange">
   <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-brightgreen"></a>
   <a href="CONTRIBUTING.md#ai-assisted-contributions-are-welcome"><img alt="AI-assisted contributions welcome" src="https://img.shields.io/badge/AI--assisted%20PRs-welcome-8A2BE2"></a>
@@ -23,9 +25,17 @@ No rerouting through side streets the app thinks are faster: the line you drew i
 
 ## Status
 
-Early work. The app builds and runs unchanged from its upstream base while we modernize the
-toolchain and fix the navigation path. Open work is tracked in
-[issues](https://github.com/drawnway/drawnway-android/issues).
+Early work, no public release yet. Done so far:
+
+- When you follow a GPX track, the app no longer reroutes you onto other streets. Off route
+  means more than 50 m from the line, and back on route means within 30 m.
+- Thread-safety fixes in voice prompts, waypoint updates and route calculation.
+- Toolchain: Gradle 9, AGP 9, JDK 25 for the build, current libraries with known vulnerabilities
+  removed or upgraded.
+- CI builds and tests every pull request; release notes are generated from merged pull requests
+  ([releases](https://github.com/drawnway/drawnway-android/releases)).
+
+Open work is tracked in [issues](https://github.com/drawnway/drawnway-android/issues).
 
 What Drawnway will do:
 
@@ -38,7 +48,7 @@ Free and open source. No ads, no tracking, no paid tier.
 
 ## Build
 
-Requirements: JDK 17 (moving to JDK 25), Android SDK with platform 36, and
+Requirements: JDK 25, Android SDK with platform 36, and
 [OsmAnd-resources](https://github.com/osmandapp/OsmAnd-resources) cloned next to this repo:
 
 ```
@@ -51,10 +61,11 @@ From `android/`, with `local.properties` pointing at your SDK (`sdk.dir=...`) an
 unset:
 
 ```
-./gradlew -Dorg.gradle.jvmargs=-Xmx4g assembleAndroidFullLegacyArm64Debug
+./gradlew assembleAndroidFullLegacyArm64Debug
 ```
 
-The `legacy` core is a prebuilt jar, so no C++ toolchain is needed. See
+The Gradle wrapper (9.9.4, checksum pinned) downloads Gradle itself, and `gradle.properties` sets
+the JVM options. The `legacy` core is a prebuilt jar, so no C++ toolchain is needed. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for tests and the emulator setup.
 
 ## Contributing
