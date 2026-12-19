@@ -5,8 +5,6 @@ everyone time. Small fixes can go straight to a pull request.
 
 ## Where to start
 
-- [BACKLOG.md](BACKLOG.md) lists the open technical work with priority and effort. Items marked
-  `S` are good first contributions.
 - Issues labeled `good first issue` or `help wanted`.
 - For anything beyond a small fix, open an issue first and agree on the approach.
 
@@ -55,7 +53,13 @@ home or other private places; trim them or use a public route.
 
 - Commits must be signed (SSH or GPG) and written in English.
 - Pull request titles follow [Conventional Commits](https://www.conventionalcommits.org):
-  `fix(navigation): keep the route index on a parallel street`.
+  `fix(navigation): keep the route index on a parallel street`. Pull requests are squash-merged,
+  so the title is the commit on `main` and the line in the changelog. Use `feat`, `fix`, `perf`,
+  `refactor`, `docs`, `test`, `build`, `ci`, `chore` or `revert`; a check enforces it.
+- `CHANGELOG.md` and the release notes are generated from those titles by release-please. Don't
+  edit the changelog by hand.
+- A `perf:` pull request shows its numbers: before and after, measured the same way (for
+  navigation, `tools/route-replay` on the same route and seed).
 - One topic per pull request. Fill in the template, including how you verified the change.
 - Keep your branch up to date by merging `main`. Do not force push a branch under review.
 
