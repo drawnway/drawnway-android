@@ -7,8 +7,15 @@ configurations {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	sourceCompatibility = "17"
-	targetCompatibility = "17"
+	// The app dexes this module, so main code stays at the highest level D8 is documented for
+	sourceCompatibility = "21"
+	targetCompatibility = "21"
+}
+
+// Tests only run on the JVM, never on ART
+tasks.named('compileTestJava') {
+	sourceCompatibility = "25"
+	targetCompatibility = "25"
 }
 
 tasks.register('collectRoutingResources', Sync) {

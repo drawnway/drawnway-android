@@ -13,7 +13,7 @@ kotlin {
 	jvm {
 		@OptIn(ExperimentalKotlinGradlePluginApi::class)
 		compilerOptions {
-			jvmTarget.set(JvmTarget.JVM_17)
+			jvmTarget.set(JvmTarget.JVM_21)
 			freeCompilerArgs.add("-Xjvm-default=all")
 		}
 	}
@@ -23,7 +23,7 @@ kotlin {
 		compileSdk = 35
 		minSdk = 24
 		compilerOptions {
-			jvmTarget.set(JvmTarget.JVM_17)
+			jvmTarget.set(JvmTarget.JVM_21)
 			freeCompilerArgs.add("-Xjvm-default=all")
 		}
 	}
