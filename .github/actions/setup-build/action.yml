@@ -1,0 +1,46 @@
+name: Set up build
+description: Check out OsmAnd-resources next to the repository, then set up the JDK and Gradle.
+
+inputs:
+  java-version:
+    description: JDK major version
+    required: true
+  cache-read-only:
+    description: Whether Gradle may only read its cache, not write it
+    required: true
+  resources-ref:
+    description: Commit of osmandapp/OsmAnd-resources to build against
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The build reads ../../resources relative to OsmAnd/, so the resources must sit in a sibling
+    # folder named resources. Cached by commit: the repository is large, the checkout is not.
+    - name: Restore OsmAnd-resources
+      id: resources-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: resources
+        key: osmand-resources-${{ inputs.resources-ref }}
+
+    - name: Check out OsmAnd-resources
+      if: steps.resources-cache.outputs.cache-hit != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: osmandapp/OsmAnd-resources
+        ref: ${{ inputs.resources-ref }}
+        path: resources
+        persist-credentials: false
+
+    - name: Set up JDK
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java-version }}
+
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      with:
+        cache-read-only: ${{ inputs.cache-read-only }}
+        cache-cleanup: on-success
