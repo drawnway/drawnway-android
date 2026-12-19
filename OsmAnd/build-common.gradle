@@ -470,7 +470,9 @@ dependencies {
 	implementation("com.github.HITGIF:TextFieldBoxes:1.4.5") {
 		exclude group: 'com.android.support'
 	}
-	implementation('com.github.scribejava:scribejava-apis:7.1.1')
+	implementation('com.github.scribejava:scribejava-apis:8.3.3') {
+		exclude group: 'com.fasterxml.jackson.core'
+	}
 	implementation 'com.jaredrummler:colorpicker:1.1.0'
 	implementation 'com.google.android.play:review:2.0.2'
 

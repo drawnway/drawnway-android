@@ -161,7 +161,7 @@ dependencies {
 	implementation 'com.moparisthebest:junidecode:0.1.1'
 	implementation 'org.locationtech.jts:jts-core:1.20.0'
 	implementation 'com.google.openlocationcode:openlocationcode:1.0.4'
-	implementation ('com.github.scribejava:scribejava-apis:7.1.1') {
+	implementation ('com.github.scribejava:scribejava-apis:8.3.3') {
 		exclude group: "com.fasterxml.jackson.core"
 	}
 	// turn off for now
