@@ -111,7 +111,7 @@ public class OsmAndLocationProvider implements SensorEventListener {
 
 
 	private long lastTimeGPSLocationFixed;
-	private long lastTimeLocationFixed;
+	private volatile long lastTimeLocationFixed;
 	private boolean gpsSignalLost;
 	private SimulationProvider simulatePosition;
 
@@ -142,7 +142,7 @@ public class OsmAndLocationProvider implements SensorEventListener {
 	private final Handler mainHandler = new Handler(Looper.getMainLooper());
 	private long lastSensorUpdateTime = 0;
 
-	private Float heading;
+	private volatile Float heading; // written on the sensor thread, read on the main thread
 
 	// Current screen orientation
 	private int currentScreenOrientation;
@@ -170,7 +170,7 @@ public class OsmAndLocationProvider implements SensorEventListener {
 	private final MovementDetector movementDetector = new MovementDetector();
 	private LocationServiceHelper locationServiceHelper;
 
-	private net.osmand.Location location;
+	private volatile net.osmand.Location location; // the sensor thread reads it too
 
 	private final GPSInfo gpsInfo = new GPSInfo();
 
@@ -870,15 +870,18 @@ public class OsmAndLocationProvider implements SensorEventListener {
 	@Nullable
 	public net.osmand.Location getLastKnownLocation() {
 		net.osmand.Location loc = this.location;
-		if (loc != null) {
+		// Expire the stale fix on the main thread only. The sensor thread (compass) and the routing worker
+		// also call this and would otherwise null the shared location under the main thread.
+		if (loc != null && Looper.myLooper() == Looper.getMainLooper()) {
 			int counter = locationRequestsCounter.incrementAndGet();
 			if (counter >= REQUESTS_BEFORE_CHECK_LOCATION && locationRequestsCounter.compareAndSet(counter, 0)) {
 				if (System.currentTimeMillis() - lastTimeLocationFixed > LOCATION_TIMEOUT_TO_BE_STALE) {
 					location = null;
+					return null;
 				}
 			}
 		}
-		return location;
+		return loc;
 	}
 
 	@Nullable
