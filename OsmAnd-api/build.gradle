@@ -3,7 +3,7 @@ apply plugin: 'ivy-publish'
 apply from: rootProject.file("versions.gradle")
 
 android {
-    compileSdk osmand_compileSdk
+    compileSdk = osmand_compileSdk
     buildToolsVersion = osmand_buildToolsVersion
 
     defaultConfig {
@@ -13,7 +13,7 @@ android {
         versionName "2.0"
         namespace = "net.osmand.aidlapi"
     }
-    lintOptions {
+    lint {
         abortOnError false
     }
     sourceSets {

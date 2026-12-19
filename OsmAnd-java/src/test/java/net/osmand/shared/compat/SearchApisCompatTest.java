@@ -38,6 +38,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.lang.reflect.Proxy;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.text.DecimalFormat;
@@ -280,6 +281,21 @@ public class SearchApisCompatTest {
 		}
 	}
 
+	/**
+	 * The copy writes the digits of Double.toString. Up to JDK 18 that was not always the shortest text
+	 * (1e23 came out as 9.999999999999999E22) and DecimalFormat still uses those digits, while JDK 19 and
+	 * later print the shortest one. At 1e15 and above a double has no fraction digits left to compare,
+	 * so there the two texts only have to read back as the same double.
+	 */
+	private static void assertSameLatLon(String message, double v, String expected, String actual) {
+		if (Math.abs(v) >= 1e15 && !Double.isInfinite(v)) {
+			assertEquals(message, new BigDecimal(expected).doubleValue(), new BigDecimal(actual).doubleValue(), 0.0);
+			assertEquals(message, expected.startsWith("-"), actual.startsWith("-"));
+		} else {
+			assertEquals(message, expected, actual);
+		}
+	}
+
 	@Test
 	public void latLonIsFormattedTheSame() {
 		Object j = new SearchCoreFactory.SearchLocationAndUrlAPI(new SearchCoreFactory.SearchAmenityByNameAPI());
@@ -304,7 +320,7 @@ public class SearchApisCompatTest {
 			assertEquals(bits(v), format.format(v), java);
 			// the JDK rounds the double nearest to 0.000005 down, the copy rounds its exact value
 			String copy = Math.abs(v) == 5e-6 ? (v < 0 ? "-0.00001" : "0.00001") : java;
-			assertEquals(v + " " + bits(v), copy, call(k, "formatLatLon", v));
+			assertSameLatLon(v + " " + bits(v), v, copy, (String) call(k, "formatLatLon", v));
 			emit("D " + bits(v) + "\t" + hex(copy));
 		}
 	}
