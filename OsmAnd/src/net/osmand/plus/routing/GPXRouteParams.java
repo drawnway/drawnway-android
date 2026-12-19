@@ -211,6 +211,14 @@ public class GPXRouteParams {
 			return calculateOsmAndRoute;
 		}
 
+		/**
+		 * True when navigation follows the track geometry itself, false when the GPX only feeds a
+		 * road calculation (route points as intermediates, or a full OsmAnd calculation).
+		 */
+		public boolean isFollowedAsLine() {
+			return !calculateOsmAndRoute && !useIntermediateRtePoints;
+		}
+
 		public void setCalculateOsmAndRoute(boolean calculateOsmAndRoute) {
 			this.calculateOsmAndRoute = calculateOsmAndRoute;
 		}

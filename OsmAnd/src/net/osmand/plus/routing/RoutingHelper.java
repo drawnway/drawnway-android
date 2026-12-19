@@ -463,8 +463,10 @@ public class RoutingHelper {
 		synchronized (this) {
 			boolean wasDeviatedFromRoute = isDeviatedFromRoute;
 			isDeviatedFromRoute = false;
-			// GPX-follow mode: fixed thresholds with hysteresis, never recalculate (NAV-01, NAV-02)
-			boolean gpxMode = currentGPXRoute != null;
+			// GPX-follow mode: fixed thresholds with hysteresis, never recalculate (NAV-01, NAV-02).
+			// Only when the track itself is the route; a GPX routed over roads keeps normal recalculation.
+			GPXRouteParamsBuilder gpxRoute = currentGPXRoute;
+			boolean gpxMode = gpxRoute != null && gpxRoute.isFollowedAsLine();
 			double distOrth = 0;
 
 			// 0. Route empty or needs to be extended? Then re-calculate route.
@@ -484,8 +486,9 @@ public class RoutingHelper {
 				}
 
 				// 2. Analyze if we need to recalculate route
-				// >100m off current route (sideways) or parameter (for Straight line)
-				if (allowableDeviation > 0) {
+				// >100m off current route (sideways) or parameter (for Straight line).
+				// GPX-follow mode uses its own fixed thresholds, even when the default deviation is off.
+				if (gpxMode || allowableDeviation > 0) {
 					if (currentRoute == 0) {
 						distOrth = currentLocation.distanceTo(routeNodes.get(currentRoute)); // deviation at the start
 					} else {
