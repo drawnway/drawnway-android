@@ -79,7 +79,7 @@ public final class ApkDeltaApplier {
 	private void apply(File oldApk, File deltaFile, File newApk) throws IOException, RuntimeException {
 		MessageDigest digest = sha256();
 		byte[] expectedHash = new byte[ApkDeltaFormat.SHA256_LENGTH];
-		// the file channel, not the file: ZipFile(File) needs java.nio.file of API 26
+		// java.nio.file below API 26 comes from desugar_jdk_libs_nio (OsmAnd/build.gradle)
 		try (DataInputStream delta = new DataInputStream(new BufferedInputStream(new FileInputStream(deltaFile), BUFFER_SIZE));
 		     RandomAccessFile oldFile = new RandomAccessFile(oldApk, "r");
 		     ZipFile oldZip = new ZipFile(oldFile.getChannel());
