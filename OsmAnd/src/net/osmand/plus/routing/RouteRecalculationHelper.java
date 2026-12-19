@@ -173,13 +173,6 @@ class RouteRecalculationHelper {
 			List<Location> routeNodes = res.getImmutableAllLocations();
 			if (routeNodes != null && res.currentRoute + 1 < routeNodes.size()) {
 				wrongMovementDirection = SuppressedRecalculationPrompt.isRouteAgainstMovement(start, res);
-				// set/reset evalWaitInterval only if new route is in forward direction
-				if (wrongMovementDirection) {
-					evalWaitInterval = 3000;
-				} else {
-					evalWaitInterval = Math.max(3000, evalWaitInterval * 3 / 2);
-					evalWaitInterval = Math.min(evalWaitInterval, 120000);
-				}
 			}
 			// trigger voice prompt only if new route is in forward direction
 			// If route is in wrong direction after one more setLocation it will be recalculated
@@ -467,8 +460,12 @@ class RouteRecalculationHelper {
 					if (!routingHelper.setRoute(res, params.calculationProgress)) {
 						return; // stopped while waiting for a location update, e.g. one that reached the destination
 					}
-					routingThreadHelper.setNewRoute(prev, res, params.start);
-					showMixedMapsWarning(app, prev, res);
+					// VoiceRouter, WaypointHelper and the toast are main thread state: the worker must not touch them
+					final RouteCalculationResult newRes = res;
+					app.runInUIThread(() -> {
+						routingThreadHelper.setNewRoute(prev, newRes, params.start);
+						showMixedMapsWarning(app, prev, newRes);
+					});
 				}
 			} else {
 				if (params.alternateResultListener == null) { // only the navigation route is recalculated on location updates
