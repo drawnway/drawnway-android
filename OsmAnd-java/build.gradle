@@ -186,4 +186,8 @@ tasks.withType(Test).configureEach {
 	if (heap != null && !heap.isEmpty()) {
 		maxHeapSize = heap
 	}
+	maxParallelForks = (findProperty('testForks') ?: '1').toInteger()
+	if (findProperty('testJvmArgs')) {
+		jvmArgs findProperty('testJvmArgs').split(' ')
+	}
 }
