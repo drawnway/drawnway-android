@@ -77,7 +77,7 @@ public class RoutingHelper {
 
 	private GPXRouteParamsBuilder currentGPXRoute;
 
-	private RouteCalculationResult route = new RouteCalculationResult("");
+	private volatile RouteCalculationResult route = new RouteCalculationResult("");
 
 	private LatLon finalLocation;
 	private List<LatLon> intermediatePoints;

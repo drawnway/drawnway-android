@@ -75,7 +75,7 @@ public class RouteCalculationResult {
 	// Note always currentRoute > get(currentDirectionInfo).routeOffset, 
 	//         but currentRoute <= get(currentDirectionInfo+1).routeOffset 
 	protected int currentDirectionInfo;
-	protected int currentRoute;
+	protected volatile int currentRoute;
 	protected int nextIntermediate;
 	protected int currentStraightAngleRoute = -1;
 	protected Location currentStraightAnglePoint;
