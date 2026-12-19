@@ -70,7 +70,7 @@ kotlin {
 	val datetimeVersion = "0.6.1"
 	val okioVersion = "3.9.0"
 	val kxml2Version = "2.3.0"
-	val sqliteJDBCVersion = "3.34.0"
+	val sqliteJDBCVersion = "3.55.0.0"
 	val commonLoggingVersion = "1.2"
 	val statelyVersion = "2.1.0"
 	val coilVersion = "3.1.0"
