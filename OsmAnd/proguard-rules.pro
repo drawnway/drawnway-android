@@ -139,3 +139,10 @@
 
 # ZipFile creates its extra fields by reflection
 -keepclassmembers class * implements org.apache.commons.compress.archivers.zip.ZipExtraField { <init>(); }
+
+# Optional codecs of commons-compress and the JAXB base64 fallbacks of scribejava; the code that
+# references them is not reached (ApkDeltaApplier reads zip and bzip2 only).
+-dontwarn com.github.luben.zstd.**
+-dontwarn org.tukaani.xz.**
+-dontwarn jakarta.xml.bind.**
+-dontwarn javax.xml.bind.**

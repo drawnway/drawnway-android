@@ -470,9 +470,9 @@ dependencies {
 	implementation("com.github.HITGIF:TextFieldBoxes:1.4.5") {
 		exclude group: 'com.android.support'
 	}
-	implementation('com.github.scribejava:scribejava-apis:8.3.3') {
-		exclude group: 'com.fasterxml.jackson.core'
-	}
+	implementation('com.github.scribejava:scribejava-apis:8.3.3')
+	// scribejava-core 8 parses token responses with Jackson but does not declare it
+	implementation 'com.fasterxml.jackson.core:jackson-databind:2.23.1'
 	implementation 'com.jaredrummler:colorpicker:1.1.0'
 	implementation 'com.google.android.play:review:2.0.2'
 	// androidx.car.app brings guava 32.0.1 (CVE-2026-102554); 33.7.2 is the first fixed release
