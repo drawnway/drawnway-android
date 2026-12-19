@@ -166,7 +166,7 @@ dependencies {
 	}
 	// turn off for now
 	//implementation 'com.atilika.kuromoji:kuromoji-ipadic:0.9.0'
-	implementation 'net.sf.kxml:kxml2:2.1.8'
+	implementation 'net.sf.kxml:kxml2:2.3.0'
 	implementation fileTree(include: ['*.jar'], dir: 'libs')
 }
 

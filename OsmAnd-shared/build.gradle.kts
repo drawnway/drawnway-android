@@ -72,7 +72,6 @@ kotlin {
 	val kxml2Version = "2.3.0"
 	val sqliteJDBCVersion = "3.34.0"
 	val commonLoggingVersion = "1.2"
-	val coroutinesVersion = "1.8.1"
 	val statelyVersion = "2.1.0"
 	val coilVersion = "3.1.0"
     val ktorVersion = "3.1.3"
@@ -86,7 +85,6 @@ kotlin {
 			implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:$coroutinesCoreVersion")
 			api("org.jetbrains.kotlinx:kotlinx-datetime:$datetimeVersion")
 			implementation("com.squareup.okio:okio:$okioVersion")
-			implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:$coroutinesVersion")
 			implementation("co.touchlab:stately-concurrent-collections:$statelyVersion")
 			implementation("io.ktor:ktor-client-core:$ktorVersion")
 			implementation("io.ktor:ktor-client-encoding:$ktorVersion")
