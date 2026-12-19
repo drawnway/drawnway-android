@@ -433,6 +433,29 @@ class RouteRecalculationHelper {
 
 		@Override
 		public void run() {
+			try {
+				calculateAndPublish();
+			} catch (Throwable e) {
+				// submit() stores the failure in the Future, afterExecute would never see it
+				LOG.error("Route calculation failed", e);
+				routeCalcError = app.getString(R.string.error_calculating_route);
+				routeCalcErrorShort = routeCalcError;
+				backOff();
+				app.showToastMessage(routeCalcError);
+			} finally {
+				// also after a stop or a failure, otherwise the progress of this task never ends
+				if (!updateProgress && lastTask == this) {
+					app.runInUIThread(() -> routingThreadHelper.onRouteCalculationFinish(params));
+				}
+			}
+		}
+
+		private void backOff() {
+			evalWaitInterval = Math.max(3000, routingThreadHelper.evalWaitInterval * 3 / 2); // for Issue #3899
+			evalWaitInterval = Math.min(evalWaitInterval, 120000);
+		}
+
+		private void calculateAndPublish() {
 			if (!updateProgress) {
 				updateProgressWithDelay(params);
 			}
@@ -473,8 +496,7 @@ class RouteRecalculationHelper {
 				if (params.alternateResultListener == null) { // only the navigation route is recalculated on location updates
 					routingThreadHelper.memoryLimitExceeded = params.calculationProgress.memoryLimitExceeded;
 				}
-				evalWaitInterval = Math.max(3000, routingThreadHelper.evalWaitInterval * 3 / 2); // for Issue #3899
-				evalWaitInterval = Math.min(evalWaitInterval, 120000);
+				backOff();
 				if (onlineSourceWithoutInternet) {
 					routeCalcError = app.getString(R.string.error_calculating_route)
 							+ ":\n" + app.getString(R.string.internet_connection_required_for_online_route);
@@ -491,9 +513,6 @@ class RouteRecalculationHelper {
 					app.getSettings().IGNORE_MISSING_MAPS = false; // reset on routing error
 					app.showToastMessage(routeCalcError);
 				}
-			}
-			if (!updateProgress) {
-				app.runInUIThread(() -> routingThreadHelper.onRouteCalculationFinish(params));
 			}
 			app.getNotificationHelper().refreshNotification(NAVIGATION);
 		}
