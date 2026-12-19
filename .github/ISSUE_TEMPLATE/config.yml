@@ -1,4 +1,11 @@
+blank_issues_enabled: false
 contact_links:
-  - name: Outdated FAQ
-    url: https://groups.google.com/forum/#!forum/osmand
-    about: Fix wrong or outdated FAQ on the forum instead
+  - name: Questions and ideas
+    url: https://github.com/drawnway/drawnway-android/discussions
+    about: Ask questions and discuss ideas before opening an issue.
+  - name: Security vulnerability
+    url: https://github.com/drawnway/drawnway-android/security/advisories/new
+    about: Report security problems privately, never in a public issue.
+  - name: Bug in stock OsmAnd
+    url: https://github.com/osmandapp/OsmAnd/issues
+    about: If the bug also happens in OsmAnd and has nothing to do with Drawnway, report it upstream.
