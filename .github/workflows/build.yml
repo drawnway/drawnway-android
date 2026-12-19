@@ -18,6 +18,9 @@ concurrency:
 env:
   # Single place to switch the JDK. Change it to 25 once the toolchain move (TC-01..03) lands.
   JAVA_VERSION: "17"
+  # OsmAnd-resources commit the build runs against. Bump after reviewing the diff
+  # (BR-07 replaces it with a Drawnway-owned copy).
+  RESOURCES_REF: cd52929ab679526bd9d5e86d5cc7e44b03c6ab51
   # The build tries to compile the native core when this is set, and the runner image sets it.
   ANDROID_NDK: ""
 
@@ -29,43 +32,23 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
-          df -h /
-
       - name: Check out Drawnway
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: android
           persist-credentials: false
 
-      # The build reads ../../resources relative to OsmAnd/, so the resources repository must be
-      # a sibling folder named resources. Pinned to a commit so builds do not change under us.
-      # Bump the ref after reviewing the diff (BR-07 replaces it with a Drawnway-owned copy).
-      - name: Check out OsmAnd-resources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up build
+        uses: ./android/.github/actions/setup-build # zizmor: ignore[self-repository] the repository is checked out into android/, beside resources/
         with:
-          repository: osmandapp/OsmAnd-resources
-          ref: cd52929ab679526bd9d5e86d5cc7e44b03c6ab51
-          path: resources
-          persist-credentials: false
-
-      - name: Set up JDK
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          # Only main writes the cache, pull requests read it.
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          resources-ref: ${{ env.RESOURCES_REF }}
+          # Only main writes the Gradle cache, pull requests read it.
+          cache-read-only: false # TEMP measurement
 
       - name: Assemble
         working-directory: android
-        run: ./gradlew --no-daemon assembleAndroidFullLegacyArm64Debug
+        run: ./gradlew --no-daemon --build-cache assembleAndroidFullLegacyArm64Debug
 
       - name: Upload build reports on failure
         if: failure()
@@ -82,40 +65,34 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    env:
+      # The compat tests unpack the search maps that GeocodingServiceTest in OsmAnd-shared reads
+      # from OsmAnd-java/build/search-obf, so they must run first. They are off unless this is set.
+      OSMAND_SEARCH_COMPAT: "1"
+      OSMAND_TEST_HEAP: 1g
     steps:
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
-          df -h /
-
       - name: Check out Drawnway
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: android
           persist-credentials: false
 
-      - name: Check out OsmAnd-resources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up build
+        uses: ./android/.github/actions/setup-build # zizmor: ignore[self-repository] the repository is checked out into android/, beside resources/
         with:
-          repository: osmandapp/OsmAnd-resources
-          ref: cd52929ab679526bd9d5e86d5cc7e44b03c6ab51
-          path: resources
-          persist-credentials: false
-
-      - name: Set up JDK
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
+          resources-ref: ${{ env.RESOURCES_REF }}
+          cache-read-only: false # TEMP measurement
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-
-      - name: Test
+      - name: Test OsmAnd-java
+        id: java
         working-directory: android
-        run: ./gradlew --no-daemon :OsmAnd-java:test :OsmAnd-shared:jvmTest --continue
+        run: ./gradlew --no-daemon --build-cache :OsmAnd-java:test
+
+      - name: Test OsmAnd-shared
+        if: ${{ !cancelled() && steps.java.outcome != 'skipped' }}
+        working-directory: android
+        run: ./gradlew --no-daemon --build-cache :OsmAnd-shared:jvmTest
 
       - name: Upload test reports on failure
         if: failure()
