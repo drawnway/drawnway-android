@@ -179,4 +179,9 @@ tasks.withType(Test).configureEach {
 	if (heap != null && !heap.isEmpty()) {
 		maxHeapSize = heap
 	}
+	// The compat tests unpack maps into build/search-obf that OsmAnd-shared's jvmTest reads. Declared as
+	// outputs, a build-cache hit restores them; the flag that switches those tests on is an input, so a run
+	// without it never answers for a run with it.
+	inputs.property('searchCompat', System.getenv('OSMAND_SEARCH_COMPAT') ?: '')
+	outputs.dir(layout.buildDirectory.dir('search-obf'))
 }
