@@ -44,7 +44,7 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           resources-ref: ${{ env.RESOURCES_REF }}
           # Only main writes the Gradle cache, pull requests read it.
-          cache-read-only: false # TEMP measurement
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Assemble
         working-directory: android
@@ -82,7 +82,7 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
           resources-ref: ${{ env.RESOURCES_REF }}
-          cache-read-only: false # TEMP measurement
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Test OsmAnd-java
         id: java
