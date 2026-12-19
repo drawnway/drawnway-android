@@ -24,7 +24,8 @@ No rerouting through side streets the app thinks are faster: the line you drew i
 ## Status
 
 Early work. The app builds and runs unchanged from its upstream base while we modernize the
-toolchain and fix the navigation path. The plan and open work are in [BACKLOG.md](BACKLOG.md).
+toolchain and fix the navigation path. Open work is tracked in
+[issues](https://github.com/drawnway/drawnway-android/issues).
 
 What Drawnway will do:
 
@@ -37,7 +38,7 @@ Free and open source. No ads, no tracking, no paid tier.
 
 ## Build
 
-Requirements: JDK 17 (JDK 25 is the target, see BACKLOG.md), Android SDK with platform 36, and
+Requirements: JDK 17 (moving to JDK 25), Android SDK with platform 36, and
 [OsmAnd-resources](https://github.com/osmandapp/OsmAnd-resources) cloned next to this repo:
 
 ```

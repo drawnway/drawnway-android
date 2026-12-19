@@ -5,8 +5,6 @@ everyone time. Small fixes can go straight to a pull request.
 
 ## Where to start
 
-- [BACKLOG.md](BACKLOG.md) lists the open technical work with priority and effort. Items marked
-  `S` are good first contributions.
 - Issues labeled `good first issue` or `help wanted`.
 - For anything beyond a small fix, open an issue first and agree on the approach.
 
