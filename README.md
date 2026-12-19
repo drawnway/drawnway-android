@@ -1,3 +1,9 @@
+> [!IMPORTANT]
+> **This repository is archived.** It holds the first Drawnway app, a hard fork of OsmAnd, and is
+> kept read-only for reference. Drawnway is being rebuilt as a new app with its own Rust
+> navigation core in [drawnway/drawnway](https://github.com/drawnway/drawnway). No fixes or
+> releases will be made here.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
