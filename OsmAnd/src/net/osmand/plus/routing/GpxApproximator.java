@@ -36,7 +36,7 @@ public class GpxApproximator {
 	private final RoutingHelper routingHelper;
 
 	private RoutingEnvironment env;
-	private GpxRouteApproximation gctx;
+	private volatile GpxRouteApproximation gctx;
 	private ApplicationMode mode;
 	private final LocationsHolder locationsHolder;
 	private List<GpxPoint> points;
@@ -44,9 +44,14 @@ public class GpxApproximator {
 	private LatLon end;
 	private float pointApproximation = DEFAULT_POINT_APPROXIMATION;
 	private GpxApproximationListener listener;
-	private Runnable approximationTask;
+	private volatile Runnable approximationTask; // set on the main thread, cleared by the approximation thread
 
-	private static final ThreadPoolExecutor SINGLE_THREAD_EXECUTOR = new ThreadPoolExecutor(1, 1, 0L, MILLISECONDS, new LinkedBlockingQueue<>());
+	private static final ThreadPoolExecutor SINGLE_THREAD_EXECUTOR = new ThreadPoolExecutor(1, 1, 0L, MILLISECONDS,
+			new LinkedBlockingQueue<>(), runnable -> {
+		Thread thread = new Thread(runnable, "Drawnway-GpxApproximation");
+		thread.setDaemon(true);
+		return thread;
+	});
 
 	/**
 	 * Runs a synchronous approximation on the thread of the asynchronous ones and waits for it, so that it never
@@ -145,8 +150,17 @@ public class GpxApproximator {
 		notifyOnStart();
 		notifyUpdateProgress(gctx);
 		approximationTask = () -> {
-			calculateGpxApproximationSync(gctx, resultMatcher);
-			approximationTask = null;
+			try {
+				if (gctx.ctx.calculationProgress.isCancelled) {
+					resultMatcher.publish(null); // replaced or cancelled while it waited: do not run it
+				} else {
+					calculateGpxApproximationSync(gctx, resultMatcher);
+				}
+			} finally {
+				if (GpxApproximator.this.gctx == gctx) { // do not clear the marker of a newer approximation
+					approximationTask = null;
+				}
+			}
 		};
 		SINGLE_THREAD_EXECUTOR.submit(approximationTask);
 	}

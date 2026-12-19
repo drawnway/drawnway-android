@@ -18,7 +18,6 @@ public class JsCommandBuilder extends CommandBuilder{
 
 	private static final Log log = PlatformUtil.getLog(JsCommandBuilder.class);
 
-	private Context jsContext;
 	private ScriptableObject jsScope;
 
 	public JsCommandBuilder(CommandPlayer commandPlayer) {
@@ -26,7 +25,6 @@ public class JsCommandBuilder extends CommandBuilder{
 	}
 
 	public void setJSContext(ScriptableObject jsScope) {
-		jsContext = Context.enter();
 		this.jsScope = jsScope;
 	}
 
@@ -37,10 +35,23 @@ public class JsCommandBuilder extends CommandBuilder{
 		callVoidJsFunction(metrics, new Object[]{metricCons});
 	}
 
+	/**
+	 * A Rhino Context belongs to the thread that entered it. Enter and exit around each call instead
+	 * of keeping one entered for the life of the builder, which was never exited.
+	 */
+	private Object callJs(Function jsFunction, Object[] args) {
+		Context jsContext = Context.enter();
+		try {
+			return jsFunction.call(jsContext, jsScope, jsScope, args);
+		} finally {
+			Context.exit();
+		}
+	}
+
 	private void callVoidJsFunction(Object function, Object[] params) {
 		if (function instanceof Function) {
 			Function jsFunction = (Function) function;
-			jsFunction.call(jsContext, jsScope, jsScope, params);
+			callJs(jsFunction, params);
 		}
 	}
 
@@ -237,7 +248,7 @@ public class JsCommandBuilder extends CommandBuilder{
 		Object obj = jsScope.get(name);
 		if (obj instanceof Function) {
 			Function jsFunction = (Function) obj;
-			Object jsResult = jsFunction.call(jsContext, jsScope, jsScope, args);
+			Object jsResult = callJs(jsFunction, args);
 			listStruct.add(Context.toString(jsResult));
 		}
 		return this;
@@ -245,7 +256,12 @@ public class JsCommandBuilder extends CommandBuilder{
 
 	private Object convertStreetName(StreetName streetName) {
 		String jsonText = new JSONObject(streetName.toMap()).toString();
-		return NativeJSON.parse(jsContext, jsScope, jsonText, new NullCallable());
+		Context jsContext = Context.enter();
+		try {
+			return NativeJSON.parse(jsContext, jsScope, jsonText, new NullCallable());
+		} finally {
+			Context.exit();
+		}
 	}
 
 	private boolean isJsCommandExists(String name) {
