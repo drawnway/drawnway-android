@@ -602,28 +602,39 @@ public class WaypointHelper {
 	}
 
 	/**
-	 * Recalculates one point type into fresh lists and publishes them, instead of clearing the live lists
-	 * that announceVisibleLocations() iterates on the main thread while this runs on a worker.
+	 * Recalculates one point type (or all, for -1) into fresh lists and publishes them, instead of
+	 * clearing the live lists that announceVisibleLocations() iterates on the main thread while this
+	 * runs on a worker. Only the rebuilt types are replaced, so removals made meanwhile in the other
+	 * types survive, and the result is dropped if the route changed while it was computed.
 	 */
 	private void recalculatePointsCopyOnWrite(RouteCalculationResult route, int type) {
 		synchronized (recalculationLock) {
-			List<List<LocationPointWrapper>> current = locationPoints;
-			List<List<LocationPointWrapper>> next = new ArrayList<>(current.size());
-			for (List<LocationPointWrapper> points : current) {
-				next.add(new ArrayList<>(points));
-			}
-			recalculatePoints(route, type, next);
-			publishLocationPoints(next, type);
+			List<List<LocationPointWrapper>> rebuilt = new ArrayList<>();
+			recalculatePoints(route, type, rebuilt);
+			publishLocationPoints(route, rebuilt, type);
 		}
 	}
 
-	private synchronized void publishLocationPoints(List<List<LocationPointWrapper>> next, int type) {
-		TIntArrayList progress = new TIntArrayList(pointsProgress.toArray());
-		if (progress.size() < next.size()) {
-			progress.fill(progress.size(), next.size(), 0);
+	private synchronized void publishLocationPoints(RouteCalculationResult builtFor,
+	                                                List<List<LocationPointWrapper>> rebuilt, int type) {
+		if (builtFor != this.route) {
+			return; // setNewRoute() replaced the route meanwhile and already published its own points
 		}
-		if (type >= 0 && type < progress.size()) {
-			progress.set(type, 0);
+		List<List<LocationPointWrapper>> current = locationPoints;
+		int size = Math.max(Math.max(current.size(), rebuilt.size()), type + 1);
+		List<List<LocationPointWrapper>> next = new ArrayList<>(size);
+		TIntArrayList progress = new TIntArrayList(pointsProgress.toArray());
+		if (progress.size() < size) {
+			progress.fill(progress.size(), size, 0);
+		}
+		for (int i = 0; i < size; i++) {
+			// A rebuilt type with no list in the result has no points now (e.g. it was switched off)
+			if (type == -1 || type == i) {
+				next.add(i < rebuilt.size() ? rebuilt.get(i) : new ArrayList<>());
+				progress.set(i, 0);
+			} else {
+				next.add(i < current.size() ? current.get(i) : new ArrayList<>());
+			}
 		}
 		this.pointsProgress = progress;
 		this.locationPoints = next;
