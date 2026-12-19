@@ -77,11 +77,12 @@ public class WaypointHelper {
 	private static final double DISTANCE_IGNORE_DOUBLE_SPEEDCAMS = 150;
 	private static final double DISTANCE_IGNORE_DOUBLE_RAILWAYS = 50;
 	private static final int SAME_ALARM_INTERVAL = 30;//in seconds
-	private List<List<LocationPointWrapper>> locationPoints = new ArrayList<>();
+	private volatile List<List<LocationPointWrapper>> locationPoints = new ArrayList<>();
 	private final ConcurrentHashMap<LocationPoint, Integer> locationPointsStates = new ConcurrentHashMap<>();
 	private final ConcurrentHashMap<AlarmInfoType, AlarmInfo> lastAnnouncedAlarms = new ConcurrentHashMap<>();
 	private final ConcurrentHashMap<AlarmInfoType, Long> lastAnnouncedAlarmsTime = new ConcurrentHashMap<>();
-	private TIntArrayList pointsProgress = new TIntArrayList();
+	private volatile TIntArrayList pointsProgress = new TIntArrayList();
+	private final Object recalculationLock = new Object();
 	private RouteCalculationResult route;
 
 	private ApplicationMode appMode;
@@ -310,7 +311,7 @@ public class WaypointHelper {
 		} else if (type == WAYPOINTS) {
 			settings.SHOW_WPT.set(enable);
 		}
-		recalculatePoints(route, type, locationPoints);
+		recalculatePointsCopyOnWrite(route, type);
 	}
 
 
@@ -597,7 +598,46 @@ public class WaypointHelper {
 	}
 
 	public void recalculatePointsAsync(int type, @Nullable OnCompleteCallback callback) {
-		runAsync(() -> recalculatePoints(route, type, locationPoints), callback);
+		runAsync(() -> recalculatePointsCopyOnWrite(route, type), callback);
+	}
+
+	/**
+	 * Recalculates one point type (or all, for -1) into fresh lists and publishes them, instead of
+	 * clearing the live lists that announceVisibleLocations() iterates on the main thread while this
+	 * runs on a worker. Only the rebuilt types are replaced, so removals made meanwhile in the other
+	 * types survive, and the result is dropped if the route changed while it was computed.
+	 */
+	private void recalculatePointsCopyOnWrite(RouteCalculationResult route, int type) {
+		synchronized (recalculationLock) {
+			List<List<LocationPointWrapper>> rebuilt = new ArrayList<>();
+			recalculatePoints(route, type, rebuilt);
+			publishLocationPoints(route, rebuilt, type);
+		}
+	}
+
+	private synchronized void publishLocationPoints(RouteCalculationResult builtFor,
+	                                                List<List<LocationPointWrapper>> rebuilt, int type) {
+		if (builtFor != this.route) {
+			return; // setNewRoute() replaced the route meanwhile and already published its own points
+		}
+		List<List<LocationPointWrapper>> current = locationPoints;
+		int size = Math.max(Math.max(current.size(), rebuilt.size()), type + 1);
+		List<List<LocationPointWrapper>> next = new ArrayList<>(size);
+		TIntArrayList progress = new TIntArrayList(pointsProgress.toArray());
+		if (progress.size() < size) {
+			progress.fill(progress.size(), size, 0);
+		}
+		for (int i = 0; i < size; i++) {
+			// A rebuilt type with no list in the result has no points now (e.g. it was switched off)
+			if (type == -1 || type == i) {
+				next.add(i < rebuilt.size() ? rebuilt.get(i) : new ArrayList<>());
+				progress.set(i, 0);
+			} else {
+				next.add(i < current.size() ? current.get(i) : new ArrayList<>());
+			}
+		}
+		this.pointsProgress = progress;
+		this.locationPoints = next;
 	}
 
 	protected void recalculatePoints(RouteCalculationResult route, int type, List<List<LocationPointWrapper>> locationPoints) {
