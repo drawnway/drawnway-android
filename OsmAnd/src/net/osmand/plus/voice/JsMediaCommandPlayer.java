@@ -185,6 +185,11 @@ public class JsMediaCommandPlayer extends CommandPlayer implements OnCompletionL
 
 	private void onDelayElapsed() {
 		delayPending = false;
+		if (!AudioFocusHelperImpl.playbackAuthorized) {
+			// Focus was lost during the delay: drop the batch and clean up as stop() does
+			stop();
+			return;
+		}
 		playQueue();
 	}
 
