@@ -34,9 +34,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -53,16 +54,17 @@ class RouteRecalculationHelper {
 	private final ExecutorService executor = new RouteRecalculationExecutor();
 	private final Map<Future<?>, RouteRecalculationTask> tasksMap = new LinkedHashMap<>();
 	private final SuppressedRecalculationPrompt suppressedRecalculationPrompt = new SuppressedRecalculationPrompt();
-	private RouteRecalculationTask lastTask;
+	// the fields below are written by the routing worker and read on the main thread, or the other way round
+	private volatile RouteRecalculationTask lastTask;
 
-	private long lastTimeEvaluatedRoute;
-	private String lastRouteCalcError;
-	private String lastRouteCalcErrorShort;
+	private volatile long lastTimeEvaluatedRoute;
+	private volatile String lastRouteCalcError;
+	private volatile String lastRouteCalcErrorShort;
 	private long recalculateCountInInterval;
-	private int evalWaitInterval;
-	private boolean memoryLimitExceeded; // the last navigation calculation was stopped by NativeRoutingMemoryGuard
+	private volatile int evalWaitInterval;
+	private volatile boolean memoryLimitExceeded; // the last navigation calculation was stopped by NativeRoutingMemoryGuard
 
-	private Set<RouteCalculationProgressListener> calculationProgressListeners = new HashSet<>();
+	private volatile Set<RouteCalculationProgressListener> calculationProgressListeners = new HashSet<>();
 
 	RouteRecalculationHelper(@NonNull RoutingHelper routingHelper) {
 		this.routingHelper = routingHelper;
@@ -91,13 +93,10 @@ class RouteRecalculationHelper {
 
 	boolean isRouteBeingCalculated() {
 		synchronized (routingHelper) {
-			for (Future<?> future : tasksMap.keySet()) {
-				if (!future.isDone()) {
-					return true;
-				}
-			}
+			// A task stays in the map until afterExecute, so a cancelled task that still runs counts.
+			// Future.isDone() is true as soon as cancel() returns, while the calculation goes on.
+			return !tasksMap.isEmpty();
 		}
-		return false;
 	}
 
 	void resetEvalWaitInterval() {
@@ -173,13 +172,6 @@ class RouteRecalculationHelper {
 			List<Location> routeNodes = res.getImmutableAllLocations();
 			if (routeNodes != null && res.currentRoute + 1 < routeNodes.size()) {
 				wrongMovementDirection = SuppressedRecalculationPrompt.isRouteAgainstMovement(start, res);
-				// set/reset evalWaitInterval only if new route is in forward direction
-				if (wrongMovementDirection) {
-					evalWaitInterval = 3000;
-				} else {
-					evalWaitInterval = Math.max(3000, evalWaitInterval * 3 / 2);
-					evalWaitInterval = Math.min(evalWaitInterval, 120000);
-				}
 			}
 			// trigger voice prompt only if new route is in forward direction
 			// If route is in wrong direction after one more setLocation it will be recalculated
@@ -441,6 +433,29 @@ class RouteRecalculationHelper {
 
 		@Override
 		public void run() {
+			try {
+				calculateAndPublish();
+			} catch (Throwable e) {
+				// submit() stores the failure in the Future, afterExecute would never see it
+				LOG.error("Route calculation failed", e);
+				routeCalcError = app.getString(R.string.error_calculating_route);
+				routeCalcErrorShort = routeCalcError;
+				backOff();
+				app.showToastMessage(routeCalcError);
+			} finally {
+				// also after a stop or a failure, otherwise the progress of this task never ends
+				if (!updateProgress && lastTask == this) {
+					app.runInUIThread(() -> routingThreadHelper.onRouteCalculationFinish(params));
+				}
+			}
+		}
+
+		private void backOff() {
+			evalWaitInterval = Math.max(3000, routingThreadHelper.evalWaitInterval * 3 / 2); // for Issue #3899
+			evalWaitInterval = Math.min(evalWaitInterval, 120000);
+		}
+
+		private void calculateAndPublish() {
 			if (!updateProgress) {
 				updateProgressWithDelay(params);
 			}
@@ -464,18 +479,24 @@ class RouteRecalculationHelper {
 				if (params.alternateResultListener != null) {
 					params.alternateResultListener.onRouteCalculated(res);
 				} else {
+					if (lastTask != this) {
+						return; // a newer calculation was requested meanwhile, its result will replace this one
+					}
 					if (!routingHelper.setRoute(res, params.calculationProgress)) {
 						return; // stopped while waiting for a location update, e.g. one that reached the destination
 					}
-					routingThreadHelper.setNewRoute(prev, res, params.start);
-					showMixedMapsWarning(app, prev, res);
+					// VoiceRouter, WaypointHelper and the toast are main thread state: the worker must not touch them
+					final RouteCalculationResult newRes = res;
+					app.runInUIThread(() -> {
+						routingThreadHelper.setNewRoute(prev, newRes, params.start);
+						showMixedMapsWarning(app, prev, newRes);
+					});
 				}
 			} else {
 				if (params.alternateResultListener == null) { // only the navigation route is recalculated on location updates
 					routingThreadHelper.memoryLimitExceeded = params.calculationProgress.memoryLimitExceeded;
 				}
-				evalWaitInterval = Math.max(3000, routingThreadHelper.evalWaitInterval * 3 / 2); // for Issue #3899
-				evalWaitInterval = Math.min(evalWaitInterval, 120000);
+				backOff();
 				if (onlineSourceWithoutInternet) {
 					routeCalcError = app.getString(R.string.error_calculating_route)
 							+ ":\n" + app.getString(R.string.internet_connection_required_for_online_route);
@@ -493,17 +514,23 @@ class RouteRecalculationHelper {
 					app.showToastMessage(routeCalcError);
 				}
 			}
-			if (!updateProgress) {
-				app.runInUIThread(() -> routingThreadHelper.onRouteCalculationFinish(params));
-			}
 			app.getNotificationHelper().refreshNotification(NAVIGATION);
 		}
 	}
 
+	/**
+	 * One calculation running and the latest request waiting. A request that arrives while the queue
+	 * is full replaces the waiting one, so stale requests never pile up.
+	 */
 	private class RouteRecalculationExecutor extends ThreadPoolExecutor {
 
 		public RouteRecalculationExecutor() {
-			super(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
+			super(1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1), runnable -> {
+				Thread thread = new Thread(runnable, "Drawnway-RouteRecalculation");
+				thread.setDaemon(true);
+				return thread;
+			});
+			setRejectedExecutionHandler(new DiscardOldestRequest());
 		}
 
 		protected void afterExecute(Runnable r, Throwable t) {
@@ -520,6 +547,24 @@ class RouteRecalculationHelper {
 				lastRouteCalcErrorShort = task.routeCalcErrorShort;
 			}
 			lastTimeEvaluatedRoute = System.currentTimeMillis();
+		}
+	}
+
+	/** Called from execute() inside startRouteCalculationThread, which holds the routingHelper lock. */
+	private class DiscardOldestRequest implements RejectedExecutionHandler {
+		@Override
+		public void rejectedExecution(Runnable r, ThreadPoolExecutor executor) {
+			if (executor.isShutdown()) {
+				return;
+			}
+			Runnable oldest = executor.getQueue().poll();
+			if (oldest != null) {
+				RouteRecalculationTask dropped = tasksMap.remove(oldest);
+				if (dropped != null) {
+					dropped.stopCalculation();
+				}
+			}
+			executor.execute(r);
 		}
 	}
 }
