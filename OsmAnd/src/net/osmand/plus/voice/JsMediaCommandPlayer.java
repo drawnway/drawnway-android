@@ -5,6 +5,8 @@ import static net.osmand.IndexConstants.TTSVOICE_INDEX_EXT_JS;
 
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
+import android.os.Handler;
+import android.os.Looper;
 
 import androidx.annotation.NonNull;
 
@@ -34,6 +36,11 @@ public class JsMediaCommandPlayer extends CommandPlayer implements OnCompletionL
 	private static final String DELAY_PREFIX = "delay_";
 
 	private MediaPlayer mediaPlayer;
+	// Delays are posted to the main looper instead of sleeping: playCommands() runs on the main thread
+	// under the RoutingHelper lock, so a sleep froze the UI and every routing caller.
+	private final Handler handler = new Handler(Looper.getMainLooper());
+	private final Runnable delayedPlay = this::onDelayElapsed;
+	private volatile boolean delayPending;
 	// indicates that player is ready to play first file
 	private final List<String> filesToPlay = Collections.synchronizedList(new ArrayList<>());
 
@@ -62,6 +69,7 @@ public class JsMediaCommandPlayer extends CommandPlayer implements OnCompletionL
 
 	@Override
 	public void stop() {
+		cancelPendingDelay();
 		filesToPlay.clear();
 		if (mediaPlayer != null) {
 			mediaPlayer.stop();
@@ -72,6 +80,7 @@ public class JsMediaCommandPlayer extends CommandPlayer implements OnCompletionL
 	@Override
 	public void clear() {
 		super.clear();
+		cancelPendingDelay();
 		filesToPlay.clear();
 		if (mediaPlayer != null) {
 			mediaPlayer.release();
@@ -79,7 +88,7 @@ public class JsMediaCommandPlayer extends CommandPlayer implements OnCompletionL
 		mediaPlayer = null;
 	}
 
-	//  Called from the calculating route thread.
+	// Called on the main thread from VoiceRouter.
 	@NonNull
 	@Override
 	public synchronized List<String> playCommands(@NonNull CommandBuilder builder) {
@@ -88,18 +97,20 @@ public class JsMediaCommandPlayer extends CommandPlayer implements OnCompletionL
 		}
 		List<String> lst = splitAnnouncements(builder.execute());
 		filesToPlay.addAll(lst);
+		if (delayPending) {
+			// The batch start is still waiting for its delay; these files play after it
+			return lst;
+		}
 
 		// If we have not already started to play audio, start.
 		if (mediaPlayer == null) {
 			requestAudioFocus();
 			// Delay first prompt of each batch to allow BT SCO link being established, or when VOICE_PROMPT_DELAY is set >0 for the other stream types
-			if (app != null) {
+			if (app != null && AudioFocusHelperImpl.playbackAuthorized) {
 				int vpd = settings.VOICE_PROMPT_DELAY[settings.AUDIO_MANAGER_STREAM.getModeValue(app.getRoutingHelper().getAppMode())].get();
 				if (vpd > 0) {
-					try {
-						Thread.sleep(vpd);
-					} catch (InterruptedException e) {
-					}
+					schedulePlayQueue(vpd);
+					return lst;
 				}
 			}
 		}
@@ -134,7 +145,12 @@ public class JsMediaCommandPlayer extends CommandPlayer implements OnCompletionL
 			mediaPlayer = new MediaPlayer();
 		}
 
-		performDelays();
+		int delay = takeLeadingDelays();
+		if (delay > 0) {
+			log.debug("Delaying " + delay);
+			schedulePlayQueue(delay);
+			return;
+		}
 		File file = getNextFileToPlay();
 		if (file != null) {
 			playFile(file);
@@ -149,22 +165,32 @@ public class JsMediaCommandPlayer extends CommandPlayer implements OnCompletionL
 		}
 	}
 
-	private void performDelays() {
-		int sleep = 0;
+	private int takeLeadingDelays() {
+		int delay = 0;
 		while (!filesToPlay.isEmpty() && filesToPlay.get(0).startsWith(DELAY_PREFIX)) {
 			String s = filesToPlay.remove(0).substring(DELAY_PREFIX.length());
 			try {
-				sleep += Integer.parseInt(s);
+				delay += Integer.parseInt(s);
 			} catch (NumberFormatException e) {
+				log.warn("Ignoring malformed voice delay: " + s);
 			}
 		}
-		try {
-			if (sleep != 0) {
-				log.debug("Delaying " + sleep);
-				Thread.sleep(sleep);
-			}
-		} catch (InterruptedException e) {
-		}
+		return delay;
+	}
+
+	private void schedulePlayQueue(int delayMs) {
+		delayPending = true;
+		handler.postDelayed(delayedPlay, delayMs);
+	}
+
+	private void onDelayElapsed() {
+		delayPending = false;
+		playQueue();
+	}
+
+	private void cancelPendingDelay() {
+		handler.removeCallbacks(delayedPlay);
+		delayPending = false;
 	}
 
 	private File getNextFileToPlay() {
