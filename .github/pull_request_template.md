@@ -12,6 +12,7 @@ Closes #
 - Tests run:
 - UI change: screenshots or a short recording, light and dark
 - Route behavior: which route was replayed on the emulator or driven, and what happened
+- Performance (`perf:`): before and after numbers, same route, seed and device
 
 ## Checklist
 
