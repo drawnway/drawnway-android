@@ -53,16 +53,17 @@ class RouteRecalculationHelper {
 	private final ExecutorService executor = new RouteRecalculationExecutor();
 	private final Map<Future<?>, RouteRecalculationTask> tasksMap = new LinkedHashMap<>();
 	private final SuppressedRecalculationPrompt suppressedRecalculationPrompt = new SuppressedRecalculationPrompt();
-	private RouteRecalculationTask lastTask;
+	// the fields below are written by the routing worker and read on the main thread, or the other way round
+	private volatile RouteRecalculationTask lastTask;
 
-	private long lastTimeEvaluatedRoute;
-	private String lastRouteCalcError;
-	private String lastRouteCalcErrorShort;
+	private volatile long lastTimeEvaluatedRoute;
+	private volatile String lastRouteCalcError;
+	private volatile String lastRouteCalcErrorShort;
 	private long recalculateCountInInterval;
-	private int evalWaitInterval;
-	private boolean memoryLimitExceeded; // the last navigation calculation was stopped by NativeRoutingMemoryGuard
+	private volatile int evalWaitInterval;
+	private volatile boolean memoryLimitExceeded; // the last navigation calculation was stopped by NativeRoutingMemoryGuard
 
-	private Set<RouteCalculationProgressListener> calculationProgressListeners = new HashSet<>();
+	private volatile Set<RouteCalculationProgressListener> calculationProgressListeners = new HashSet<>();
 
 	RouteRecalculationHelper(@NonNull RoutingHelper routingHelper) {
 		this.routingHelper = routingHelper;
