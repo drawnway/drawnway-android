@@ -34,9 +34,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -92,13 +93,10 @@ class RouteRecalculationHelper {
 
 	boolean isRouteBeingCalculated() {
 		synchronized (routingHelper) {
-			for (Future<?> future : tasksMap.keySet()) {
-				if (!future.isDone()) {
-					return true;
-				}
-			}
+			// A task stays in the map until afterExecute, so a cancelled task that still runs counts.
+			// Future.isDone() is true as soon as cancel() returns, while the calculation goes on.
+			return !tasksMap.isEmpty();
 		}
-		return false;
 	}
 
 	void resetEvalWaitInterval() {
@@ -458,6 +456,9 @@ class RouteRecalculationHelper {
 				if (params.alternateResultListener != null) {
 					params.alternateResultListener.onRouteCalculated(res);
 				} else {
+					if (lastTask != this) {
+						return; // a newer calculation was requested meanwhile, its result will replace this one
+					}
 					if (!routingHelper.setRoute(res, params.calculationProgress)) {
 						return; // stopped while waiting for a location update, e.g. one that reached the destination
 					}
@@ -498,10 +499,19 @@ class RouteRecalculationHelper {
 		}
 	}
 
+	/**
+	 * One calculation running and the latest request waiting. A request that arrives while the queue
+	 * is full replaces the waiting one, so stale requests never pile up.
+	 */
 	private class RouteRecalculationExecutor extends ThreadPoolExecutor {
 
 		public RouteRecalculationExecutor() {
-			super(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
+			super(1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1), runnable -> {
+				Thread thread = new Thread(runnable, "Drawnway-RouteRecalculation");
+				thread.setDaemon(true);
+				return thread;
+			});
+			setRejectedExecutionHandler(new DiscardOldestRequest());
 		}
 
 		protected void afterExecute(Runnable r, Throwable t) {
@@ -518,6 +528,24 @@ class RouteRecalculationHelper {
 				lastRouteCalcErrorShort = task.routeCalcErrorShort;
 			}
 			lastTimeEvaluatedRoute = System.currentTimeMillis();
+		}
+	}
+
+	/** Called from execute() inside startRouteCalculationThread, which holds the routingHelper lock. */
+	private class DiscardOldestRequest implements RejectedExecutionHandler {
+		@Override
+		public void rejectedExecution(Runnable r, ThreadPoolExecutor executor) {
+			if (executor.isShutdown()) {
+				return;
+			}
+			Runnable oldest = executor.getQueue().poll();
+			if (oldest != null) {
+				RouteRecalculationTask dropped = tasksMap.remove(oldest);
+				if (dropped != null) {
+					dropped.stopCalculation();
+				}
+			}
+			executor.execute(r);
 		}
 	}
 }
