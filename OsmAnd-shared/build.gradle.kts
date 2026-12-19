@@ -64,17 +64,17 @@ kotlin {
 	// run with :OsmAnd-shared:iosSimulatorArm64ReleaseTest
 	iosSimulatorArm64().binaries.test(listOf(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE))
 
-	val sqliteVersion = "2.3.1"
-	val serializationVersion = "1.6.3"
-	val coroutinesCoreVersion = "1.8.1"
+	val sqliteVersion = "2.7.1"
+	val serializationVersion = "1.13.0"
+	val coroutinesCoreVersion = "1.11.0"
 	val datetimeVersion = "0.6.1"
-	val okioVersion = "3.9.0"
+	val okioVersion = "3.18.2"
 	val kxml2Version = "2.3.0"
 	val sqliteJDBCVersion = "3.55.0.0"
 	val commonLoggingVersion = "1.2"
 	val statelyVersion = "2.1.0"
-	val coilVersion = "3.1.0"
-    val ktorVersion = "3.1.3"
+	val coilVersion = "3.5.0"
+    val ktorVersion = "3.5.0"
 	val junidecodeVersion = "0.1.1"
 
 	sourceSets {
