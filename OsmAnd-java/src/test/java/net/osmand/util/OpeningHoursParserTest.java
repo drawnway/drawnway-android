@@ -1109,7 +1109,8 @@ public class OpeningHoursParserTest {
 		hours = parseOpenedHours(string);
 		testParsedAndAssembledCorrectly("Mo-Fr 上午4:30-10:00, 上午7:30-下午11:00; Sa, Su, PH 下午1:30-11:00", hours);
 
-		OpeningHoursParser.setTwelveHourFormattingEnabled(true, new Locale("ar"));
+		// Arabic-Indic digits are asked for explicitly: since CLDR 47 (JDK 25) plain "ar" formats Latin digits
+		OpeningHoursParser.setTwelveHourFormattingEnabled(true, Locale.forLanguageTag("ar-u-nu-arab"));
 		string = "Mo-Fr 04:30-10:00, 07:30-23:00; Sa, Su, PH 13:30-23:00";
 		hours = parseOpenedHours(string);
 		testParsedAndAssembledCorrectly("Mo-Fr ٤:٣٠-١٠:٠٠ ص, ٧:٣٠ ص-١١:٠٠ م; Sa, Su, PH ١:٣٠-١١:٠٠ م", hours);
