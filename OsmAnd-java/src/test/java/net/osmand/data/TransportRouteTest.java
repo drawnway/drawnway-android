@@ -1,6 +1,6 @@
 package net.osmand.data;
 
-import com.vividsolutions.jts.util.Assert;
+import org.locationtech.jts.util.Assert;
 import junit.framework.TestCase;
 
 public class TransportRouteTest extends TestCase {

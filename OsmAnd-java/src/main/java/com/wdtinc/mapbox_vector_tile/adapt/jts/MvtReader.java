@@ -1,17 +1,17 @@
 package com.wdtinc.mapbox_vector_tile.adapt.jts;
 
-import com.vividsolutions.jts.algorithm.CGAlgorithms;
-import com.vividsolutions.jts.geom.Coordinate;
-import com.vividsolutions.jts.geom.CoordinateSequence;
-import com.vividsolutions.jts.geom.Geometry;
-import com.vividsolutions.jts.geom.GeometryFactory;
-import com.vividsolutions.jts.geom.LineString;
-import com.vividsolutions.jts.geom.LinearRing;
-import com.vividsolutions.jts.geom.MultiLineString;
-import com.vividsolutions.jts.geom.MultiPoint;
-import com.vividsolutions.jts.geom.MultiPolygon;
-import com.vividsolutions.jts.geom.Point;
-import com.vividsolutions.jts.geom.Polygon;
+import org.locationtech.jts.algorithm.Area;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.CoordinateSequence;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.LinearRing;
+import org.locationtech.jts.geom.MultiLineString;
+import org.locationtech.jts.geom.MultiPoint;
+import org.locationtech.jts.geom.MultiPolygon;
+import org.locationtech.jts.geom.Point;
+import org.locationtech.jts.geom.Polygon;
 import com.wdtinc.mapbox_vector_tile.encoding.GeomCmd;
 import com.wdtinc.mapbox_vector_tile.encoding.GeomCmdHdr;
 import com.wdtinc.mapbox_vector_tile.encoding.ZigZag;
@@ -487,7 +487,7 @@ public final class MvtReader {
     /**
      * Area from surveyor formula must be positive for exterior rings. Obeys V2.1 spec.
      *
-     * @see CGAlgorithms#signedArea(Coordinate[])
+     * @see Area#ofRingSigned(Coordinate[])
      */
     private static final class PolyRingClassifierV2_1 implements RingClassifier {
 
@@ -500,7 +500,7 @@ public final class MvtReader {
             LinearRing outerPoly = null;
 
             for (LinearRing r : rings) {
-                double area = CGAlgorithms.signedArea(r.getCoordinates());
+                double area = Area.ofRingSigned(r.getCoordinates());
 
                 if (!r.isRing()) {
                     continue; // sanity check, could probably be handled in a isSimple() check
@@ -544,7 +544,7 @@ public final class MvtReader {
     /**
      * Area for surveyor formula may be positive or negative for exterior rings. Mimics Mapbox parsers supporting V1.
      *
-     * @see CGAlgorithms#signedArea(Coordinate[])
+     * @see Area#ofRingSigned(Coordinate[])
      */
     private static final class PolyRingClassifierV1 implements RingClassifier {
 
@@ -557,7 +557,7 @@ public final class MvtReader {
             LinearRing outerPoly = null;
 
             for (LinearRing r : rings) {
-                double area = CGAlgorithms.signedArea(r.getCoordinates());
+                double area = Area.ofRingSigned(r.getCoordinates());
 
                 if (!r.isRing()) {
                     continue; // sanity check, could probably be handled in a isSimple() check
