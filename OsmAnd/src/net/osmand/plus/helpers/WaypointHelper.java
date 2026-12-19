@@ -77,11 +77,12 @@ public class WaypointHelper {
 	private static final double DISTANCE_IGNORE_DOUBLE_SPEEDCAMS = 150;
 	private static final double DISTANCE_IGNORE_DOUBLE_RAILWAYS = 50;
 	private static final int SAME_ALARM_INTERVAL = 30;//in seconds
-	private List<List<LocationPointWrapper>> locationPoints = new ArrayList<>();
+	private volatile List<List<LocationPointWrapper>> locationPoints = new ArrayList<>();
 	private final ConcurrentHashMap<LocationPoint, Integer> locationPointsStates = new ConcurrentHashMap<>();
 	private final ConcurrentHashMap<AlarmInfoType, AlarmInfo> lastAnnouncedAlarms = new ConcurrentHashMap<>();
 	private final ConcurrentHashMap<AlarmInfoType, Long> lastAnnouncedAlarmsTime = new ConcurrentHashMap<>();
-	private TIntArrayList pointsProgress = new TIntArrayList();
+	private volatile TIntArrayList pointsProgress = new TIntArrayList();
+	private final Object recalculationLock = new Object();
 	private RouteCalculationResult route;
 
 	private ApplicationMode appMode;
@@ -310,7 +311,7 @@ public class WaypointHelper {
 		} else if (type == WAYPOINTS) {
 			settings.SHOW_WPT.set(enable);
 		}
-		recalculatePoints(route, type, locationPoints);
+		recalculatePointsCopyOnWrite(route, type);
 	}
 
 
@@ -597,7 +598,35 @@ public class WaypointHelper {
 	}
 
 	public void recalculatePointsAsync(int type, @Nullable OnCompleteCallback callback) {
-		runAsync(() -> recalculatePoints(route, type, locationPoints), callback);
+		runAsync(() -> recalculatePointsCopyOnWrite(route, type), callback);
+	}
+
+	/**
+	 * Recalculates one point type into fresh lists and publishes them, instead of clearing the live lists
+	 * that announceVisibleLocations() iterates on the main thread while this runs on a worker.
+	 */
+	private void recalculatePointsCopyOnWrite(RouteCalculationResult route, int type) {
+		synchronized (recalculationLock) {
+			List<List<LocationPointWrapper>> current = locationPoints;
+			List<List<LocationPointWrapper>> next = new ArrayList<>(current.size());
+			for (List<LocationPointWrapper> points : current) {
+				next.add(new ArrayList<>(points));
+			}
+			recalculatePoints(route, type, next);
+			publishLocationPoints(next, type);
+		}
+	}
+
+	private synchronized void publishLocationPoints(List<List<LocationPointWrapper>> next, int type) {
+		TIntArrayList progress = new TIntArrayList(pointsProgress.toArray());
+		if (progress.size() < next.size()) {
+			progress.fill(progress.size(), next.size(), 0);
+		}
+		if (type >= 0 && type < progress.size()) {
+			progress.set(type, 0);
+		}
+		this.pointsProgress = progress;
+		this.locationPoints = next;
 	}
 
 	protected void recalculatePoints(RouteCalculationResult route, int type, List<List<LocationPointWrapper>> locationPoints) {

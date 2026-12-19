@@ -264,7 +264,8 @@ class RouteRecalculationHelper {
 			RouteCalculationParams params = new RouteCalculationParams();
 			params.start = start;
 			params.end = end;
-			params.intermediates = intermediates;
+			// The caller keeps removing passed points from its list on the main thread while this calculation runs
+			params.intermediates = intermediates == null ? null : new ArrayList<>(intermediates);
 			if (gpxRoute != null) {
 				params.gpxRoute = gpxRoute.build(app, end);
 			} else {
