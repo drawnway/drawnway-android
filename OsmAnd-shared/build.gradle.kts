@@ -4,9 +4,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
 	id("org.jetbrains.kotlin.multiplatform")
 	id("org.jetbrains.kotlin.plugin.serialization")
-	id("com.android.library")
-	id("maven-publish")
-	id("ivy-publish")
+	id("com.android.kotlin.multiplatform.library")
 }
 
 group = "net.osmand.shared"
@@ -15,18 +13,19 @@ kotlin {
 	jvm {
 		@OptIn(ExperimentalKotlinGradlePluginApi::class)
 		compilerOptions {
-			jvmTarget.set(JvmTarget.JVM_17)
+			jvmTarget.set(JvmTarget.JVM_21)
 			freeCompilerArgs.add("-Xjvm-default=all")
 		}
 	}
 
-	androidTarget {
-		@OptIn(ExperimentalKotlinGradlePluginApi::class)
+	android {
+		namespace = "net.osmand.shared"
+		compileSdk = 35
+		minSdk = 24
 		compilerOptions {
-			jvmTarget.set(JvmTarget.JVM_17)
+			jvmTarget.set(JvmTarget.JVM_21)
 			freeCompilerArgs.add("-Xjvm-default=all")
 		}
-		publishLibraryVariants("release", "debug")
 	}
 
 	listOf(
@@ -118,44 +117,4 @@ kotlin {
 			implementation("com.moparisthebest:junidecode:$junidecodeVersion")
 		}
 	}
-}
-
-android {
-	namespace = "net.osmand.shared"
-	compileSdk = 35
-	compileOptions {
-		sourceCompatibility = JavaVersion.VERSION_17
-		targetCompatibility = JavaVersion.VERSION_17
-	}
-	defaultConfig {
-		minSdk = 24
-	}
-}
-
-version = System.getenv("OSMAND_SHARED_ANDROID_BINARIES_IVY_REVISION") ?: "master-snapshot"
-publishing {
-	repositories {
-		ivy {
-			url = uri(System.getenv("OSMAND_BINARIES_IVY_ROOT") ?: "./")
-		}
-	}
-	publications {
-		create<IvyPublication>("ivyOsmAndSharedAndroid") {
-			organisation = "net.osmand.shared"
-			module = "OsmAnd-shared-android"
-			revision = "$version"
-			artifact(file("build/outputs/aar/OsmAnd-shared-debug.aar")) {
-				type = "aar"
-				classifier = "debug"
-			}
-			artifact(file("build/outputs/aar/OsmAnd-shared-release.aar")) {
-				type = "aar"
-				classifier = "release"
-			}
-		}
-	}
-}
-
-tasks.named("publishIvyOsmAndSharedAndroidPublicationToIvyRepository") {
-	dependsOn("bundleDebugAar", "bundleReleaseAar")
 }

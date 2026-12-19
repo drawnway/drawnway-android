@@ -3,7 +3,6 @@ package net.osmand.plus.voice;
 import static net.osmand.IndexConstants.TTSVOICE_INDEX_EXT_JS;
 import static net.osmand.IndexConstants.VOICE_PROVIDER_SUFFIX;
 
-import android.content.Intent;
 import android.media.AudioAttributes;
 import android.os.Build;
 import android.speech.tts.TextToSpeech;
@@ -21,20 +20,17 @@ import net.osmand.plus.settings.backend.ApplicationMode;
 import net.osmand.plus.settings.backend.preferences.OsmandPreference;
 
 import org.apache.commons.logging.Log;
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 import java.io.File;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class JsTtsCommandPlayer extends CommandPlayer {
 
 	private static final Log log = PlatformUtil.getLog(JsTtsCommandPlayer.class);
 
-	private static final String PEBBLE_ALERT = "PEBBLE_ALERT";
 
 	private static TextToSpeech mTts;
 
@@ -47,7 +43,7 @@ public class JsTtsCommandPlayer extends CommandPlayer {
 	 * and the call back to onUtteranceCompletedListener().  This allows us to
 	 * optimize use of requesting and abandoning audio focus.
 	 */
-	private static int ttsRequests;
+	private static final AtomicInteger ttsRequests = new AtomicInteger();
 	/**
 	 * Incremented whenever ttsRequests is reset. Utterance ids carry it, so the completion callbacks of
 	 * utterances that were stopped or lost before the reset do not count down the requests made after it.
@@ -115,18 +111,17 @@ public class JsTtsCommandPlayer extends CommandPlayer {
 			mTts.setOnUtteranceCompletedListener(new OnUtteranceCompletedListener() {
 				// The call back is on a binder thread.
 				@Override
-				public synchronized void onUtteranceCompleted(String utteranceId) {
+				public void onUtteranceCompleted(String utteranceId) {
 					if (!isCurrentUtterance(utteranceId)) {
 						log.debug("Completion of an utterance from before the reset: " + utteranceId);
 						return;
 					}
-					if (--ttsRequests <= 0) {
+					// The counter is shared with playCommands() on the main thread, so update it atomically
+					int left = ttsRequests.updateAndGet(v -> Math.max(v - 1, 0));
+					if (left == 0) {
 						abandonAudioFocus();
 					}
-					log.debug("ttsRequests=" + ttsRequests);
-					if (ttsRequests < 0) {
-						ttsRequests = 0;
-					}
+					log.debug("ttsRequests=" + left);
 				}
 			});
 		}
@@ -195,16 +190,15 @@ public class JsTtsCommandPlayer extends CommandPlayer {
 		for (String s : execute) {
 			bld.append(s).append(' ');
 		}
-		sendAlertToPebble(bld.toString());
 		if (mTts != null && !voiceRouter.isMute() && speechAllowed) {
-			if (ttsRequests > 0 && !mTts.isSpeaking()) {
+			if (ttsRequests.get() > 0 && !mTts.isSpeaking()) {
 				// The engine is idle, but a completion callback never came (e.g. the engine died in the middle of
 				// a prompt): the counter is stuck and the focus is still held, so this prompt would not request it.
-				log.warn("TTS engine is idle with ttsRequests=" + ttsRequests + ", releasing the stale audio focus");
+				log.warn("TTS engine is idle with ttsRequests=" + ttsRequests.get() + ", releasing the stale audio focus");
 				resetRequests();
 				abandonAudioFocus();
 			}
-			if (ttsRequests++ == 0) {
+			if (ttsRequests.getAndIncrement() == 0) {
 				requestAudioFocus();
 				mTts.setAudioAttributes(new AudioAttributes.Builder()
 						.setUsage(settings.AUDIO_USAGE[settings.AUDIO_MANAGER_STREAM.getModeValue(app.getRoutingHelper().getAppMode())].get())
@@ -216,12 +210,12 @@ public class JsTtsCommandPlayer extends CommandPlayer {
 					OsmandPreference<Integer> pref = settings.VOICE_PROMPT_DELAY[streamModeValue];
 					int vpd = pref == null ? 0 : pref.getModeValue(app.getRoutingHelper().getAppMode());
 					if (vpd > 0) {
-						ttsRequests++;
+						ttsRequests.incrementAndGet();
 						mTts.playSilentUtterance(vpd, TextToSpeech.QUEUE_ADD, newUtteranceId());
 					}
 				}
 			}
-			log.debug("ttsRequests=" + ttsRequests);
+			log.debug("ttsRequests=" + ttsRequests.get());
 			params.put(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, newUtteranceId());
 			if (AudioFocusHelperImpl.playbackAuthorized) {
 				if (mTts.speak(bld.toString(), TextToSpeech.QUEUE_ADD, params) == TextToSpeech.ERROR) {
@@ -238,22 +232,6 @@ public class JsTtsCommandPlayer extends CommandPlayer {
 			app.showToastMessage(bld.toString());
 		}
 		return execute;
-	}
-
-	private void sendAlertToPebble(@NonNull String bld) {
-		Intent i = new Intent("com.getpebble.action.SEND_NOTIFICATION");
-		Map<String, Object> data = new HashMap<>();
-		data.put("title", "Voice");
-		data.put("body", bld);
-		JSONObject jsonData = new JSONObject(data);
-		String notificationData = new JSONArray().put(jsonData).toString();
-		i.putExtra("messageType", PEBBLE_ALERT);
-		i.putExtra("sender", "OsmAnd");
-		i.putExtra("notificationData", notificationData);
-		if (app != null) {
-			app.sendBroadcast(i);
-			log.info("Send message to pebble " + bld);
-		}
 	}
 
 	@NonNull
@@ -301,7 +279,7 @@ public class JsTtsCommandPlayer extends CommandPlayer {
 	}
 
 	private static void resetRequests() {
-		ttsRequests = 0;
+		ttsRequests.set(0);
 		utteranceGeneration++;
 	}
 

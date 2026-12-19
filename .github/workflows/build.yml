@@ -16,8 +16,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Single place to switch the JDK. Change it to 25 once the toolchain move (TC-01..03) lands.
-  JAVA_VERSION: "17"
+  # Single place to switch the JDK. Gradle 9 and AGP 9 run on 25 (LTS); the code compiles at Java 21.
+  JAVA_VERSION: "25"
   # OsmAnd-resources commit the build runs against. Bump after reviewing the diff
   # (BR-07 replaces it with a Drawnway-owned copy).
   RESOURCES_REF: cd52929ab679526bd9d5e86d5cc7e44b03c6ab51

@@ -1,9 +1,15 @@
 apply plugin: 'com.android.application'
-apply plugin: 'kotlin-android'
 apply from: rootProject.file("versions.gradle")
 
+kotlin {
+	compilerOptions {
+		// LiteRT-LM is built with Kotlin 2.4, the project compiles with 2.1
+		freeCompilerArgs.add("-Xskip-metadata-version-check")
+	}
+}
+
 android {
-	compileSdk osmand_compileSdk
+	compileSdk = osmand_compileSdk
 	buildToolsVersion = osmand_buildToolsVersion
 	namespace = "net.osmand.aiconnector"
 
@@ -38,21 +44,15 @@ android {
 	}
 
 	compileOptions {
-		sourceCompatibility = JavaVersion.VERSION_17
-		targetCompatibility = JavaVersion.VERSION_17
-	}
-
-	kotlinOptions {
-		jvmTarget = "17"
-		// LiteRT-LM is built with Kotlin 2.4, the project compiles with 2.1
-		freeCompilerArgs += ["-Xskip-metadata-version-check"]
+		sourceCompatibility = JavaVersion.VERSION_21
+		targetCompatibility = JavaVersion.VERSION_21
 	}
 
 	buildFeatures {
 		buildConfig true
 	}
 
-	lintOptions {
+	lint {
 		abortOnError false
 	}
 
@@ -60,12 +60,16 @@ android {
 		main {
 			manifest.srcFile "AndroidManifest.xml"
 			java.srcDirs = ["src"]
+			// built-in Kotlin does not read the Java source dirs
+			kotlin.srcDirs = ["src"]
 			res.srcDirs = ["res"]
 			assets.srcDirs = ["bridge", "assets"]
 		}
 		debug {
 			res.srcDirs = ["res-debug"]
 			java.srcDirs = ["src-debug"]
+			// built-in Kotlin does not read the Java source dirs
+			kotlin.srcDirs = ["src-debug"]
 			manifest.srcFile "AndroidManifest-debug.xml"
 		}
 	}

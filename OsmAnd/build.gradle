@@ -2,7 +2,6 @@ apply plugin: 'com.android.application'
 apply from: 'build-common.gradle'
 apply from: rootProject.file("versions.gradle")
 
-apply plugin: 'kotlin-android'
 apply plugin: 'kotlin-parcelize'
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
@@ -40,13 +39,9 @@ android {
 	}
 
 	compileOptions {
-		sourceCompatibility = JavaVersion.VERSION_17
-		targetCompatibility = JavaVersion.VERSION_17
+		sourceCompatibility = JavaVersion.VERSION_21
+		targetCompatibility = JavaVersion.VERSION_21
 		coreLibraryDesugaringEnabled true
-	}
-
-	kotlinOptions {
-		jvmTarget = "17"
 	}
 
 	defaultConfig {
@@ -58,7 +53,7 @@ android {
 		versionName System.getenv("APK_VERSION_SUFFIX")? versionName + System.getenv("APK_VERSION_SUFFIX").toString(): versionName
 	}
 
-	lintOptions {
+	lint {
 		lintConfig file("lint.xml")
 		warningsAsErrors false
 	}
@@ -86,21 +81,31 @@ android {
 		}
 		gplayFull {
 			java.srcDirs = ["src-google", "src-gplay"]
+			// built-in Kotlin does not read the Java source dirs
+			kotlin.srcDirs = ["src-google", "src-gplay"]
 		}
 		gplayFree {
 			java.srcDirs = ["src-google", "src-gplay"]
+			// built-in Kotlin does not read the Java source dirs
+			kotlin.srcDirs = ["src-google", "src-gplay"]
 			manifest.srcFile "AndroidManifest-gplayFree.xml"
 		}
 		androidFull {
 			java.srcDirs = ["src-google", "src-osmand", "src-nogplay"]
+			// built-in Kotlin does not read the Java source dirs
+			kotlin.srcDirs = ["src-google", "src-osmand", "src-nogplay"]
 			manifest.srcFile "AndroidManifest-androidFull.xml"
 		}
 		nightlyFree {
 			java.srcDirs = ["src-google", "src-osmand", "src-nogplay"]
+			// built-in Kotlin does not read the Java source dirs
+			kotlin.srcDirs = ["src-google", "src-osmand", "src-nogplay"]
 			manifest.srcFile "AndroidManifest-nightlyFree.xml"
 		}
 		huawei {
 			java.srcDirs = ["src-huawei", "src-nogplay"]
+			// built-in Kotlin does not read the Java source dirs
+			kotlin.srcDirs = ["src-huawei", "src-nogplay"]
 			manifest.srcFile "AndroidManifest-huawei.xml"
 		}
 
@@ -111,6 +116,8 @@ android {
 
 	buildFeatures {
 		aidl true
+		buildConfig true
+		resValues true
 		compose true
 	}
 
@@ -171,53 +178,37 @@ android {
 			proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 		}
 	}
+}
 
-	applicationVariants.configureEach {
-		def variant = it
-		def taskName = variant.name.capitalize()
-		def mergeAssetsTaskName = "merge${taskName}Assets"
-		tasks.named(mergeAssetsTaskName).configure { osmandTask ->
-			println(osmandTask.getName() + " merge assets")
-			osmandTask.dependsOn(collectExternalResources)
+// Variant tasks are created after onVariants runs, so they are matched by name when they appear.
+androidComponents {
+	onVariants(selector().all()) { variant ->
+		def cap = variant.name.capitalize()
+		// toString(): a GString never equals the String task name inside a Set
+		def resourceTasks = ["merge${cap}Assets".toString(), "merge${cap}Resources".toString(), "generate${cap}Resources".toString()] as Set
+		if (cap.endsWith("Debug")) {
+			resourceTasks.add("merge${cap}AndroidTestAssets".toString())
 		}
-		if (taskName.endsWith("Debug")) {
-			def mergeAndroidTestAssetsTaskName = "merge${taskName}AndroidTestAssets"
-			tasks.named(mergeAndroidTestAssetsTaskName).configure { osmandTask ->
-				println(osmandTask.getName() + " merge test assets")
-				osmandTask.dependsOn(collectExternalResources)
+		def iconTasks = ["map${cap}SourceSetPaths".toString()] as Set
+		def compileDeps = ['collectExternalResources', 'buildOsmAndCore', 'cleanupDuplicatesInCore']
+		if (variant.name.contains('Opengldebug')) {
+			compileDeps.add('copyOsmAndCoreWithJNI')
+		}
+		def compileTask = "compile${cap}JavaWithJavac".toString()
+		tasks.configureEach { t ->
+			// the res dirs copyIcons fills are read by every resource task of the variant
+			if (t.name in resourceTasks || (t.name.contains(cap) && t.name.endsWith('Resources'))) {
+				t.dependsOn('collectExternalResources')
+			} else if (t.name in iconTasks) {
+				t.dependsOn('copyIcons')
+			} else if (t.name == compileTask) {
+				t.dependsOn(compileDeps)
 			}
-		}
-		def mapSourceSetPathsName= "map${taskName}SourceSetPaths"
-		tasks.named(mapSourceSetPathsName).configure { osmandTask ->
-			println(osmandTask.getName())
-			osmandTask.dependsOn(copyIcons)
-		}
-		def mergeResources= "merge${taskName}Resources"
-		tasks.named(mergeResources).configure { osmandTask ->
-			println(osmandTask.getName() + " merge resources")
-			osmandTask.dependsOn(collectExternalResources)
-		}
-		def generateResources= "generate${taskName}Resources"
-		tasks.named(generateResources).configure { osmandTask ->
-			println(osmandTask.getName() + " generate resources")
-			osmandTask.dependsOn(collectExternalResources)
 		}
 	}
 }
 
 afterEvaluate {
-	android.applicationVariants.configureEach { variant ->
-		if (variant.name.contains('Opengldebug')) {
-			variant.javaCompileProvider.configure {
-				dependsOn collectExternalResources, buildOsmAndCore, copyOsmAndCoreWithJNI, cleanupDuplicatesInCore
-			}
-		} else {
-			variant.javaCompileProvider.configure {
-				dependsOn collectExternalResources, buildOsmAndCore, cleanupDuplicatesInCore
-			}
-		}
-	}
-
 	Gradle gradle = getGradle()
 	String tskReqStr = gradle.getStartParameter().getTaskRequests().toString().toLowerCase()
 	if (tskReqStr.contains("huawei")) {

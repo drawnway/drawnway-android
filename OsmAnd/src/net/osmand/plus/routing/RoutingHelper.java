@@ -3,6 +3,7 @@ package net.osmand.plus.routing;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import app.drawnway.navigation.OffRoutePolicy;
 import net.osmand.Location;
 import net.osmand.LocationsHolder;
 import net.osmand.PlatformUtil;
@@ -77,7 +78,7 @@ public class RoutingHelper {
 
 	private GPXRouteParamsBuilder currentGPXRoute;
 
-	private RouteCalculationResult route = new RouteCalculationResult("");
+	private volatile RouteCalculationResult route = new RouteCalculationResult("");
 
 	private LatLon finalLocation;
 	private List<LatLon> intermediatePoints;
@@ -91,6 +92,7 @@ public class RoutingHelper {
 	private boolean deviceHasBearing;
 
 	private boolean isDeviatedFromRoute;
+	private final OffRoutePolicy offRoutePolicy = new OffRoutePolicy();
 	private long deviateFromRouteDetected;
 	//private long wrongMovementDetected = 0;
 	private boolean voiceRouterStopped;
@@ -257,6 +259,7 @@ public class RoutingHelper {
 		routeWasFinished = false; // Prevent stale "arrived" state from leaking into the next navigation session
 		route = new RouteCalculationResult("");
 		isDeviatedFromRoute = false;
+		offRoutePolicy.reset();
 		routeRecalculationHelper.resetEvalWaitInterval();
 		routeRecalculationHelper.onRouteCleared();
 		app.getWaypointHelper().setNewRoute(route);
@@ -460,6 +463,8 @@ public class RoutingHelper {
 		synchronized (this) {
 			boolean wasDeviatedFromRoute = isDeviatedFromRoute;
 			isDeviatedFromRoute = false;
+			// GPX-follow mode: fixed thresholds with hysteresis, never recalculate (NAV-01, NAV-02)
+			boolean gpxMode = currentGPXRoute != null;
 			double distOrth = 0;
 
 			// 0. Route empty or needs to be extended? Then re-calculate route.
@@ -486,10 +491,14 @@ public class RoutingHelper {
 					} else {
 						distOrth = RoutingHelperUtils.getOrthogonalDistance(currentLocation, routeNodes.get(currentRoute - 1), routeNodes.get(currentRoute));
 					}
-					if (distOrth > allowableDeviation) {
-						log.info("Recalculate route, because correlation  : " + distOrth); //$NON-NLS-1$
+					if (offRoutePolicy.isOffRoute(gpxMode, distOrth, allowableDeviation)) {
 						isDeviatedFromRoute = true;
-						calculateRoute = !settings.DISABLE_OFFROUTE_RECALC.get();
+						calculateRoute = offRoutePolicy.shouldRecalculateOnOffRoute(gpxMode, settings.DISABLE_OFFROUTE_RECALC.get());
+						if (calculateRoute) {
+							log.info("Recalculate route, because correlation  : " + distOrth); //$NON-NLS-1$
+						} else {
+							log.info("Off route, no recalculation: " + distOrth); //$NON-NLS-1$
+						}
 					}
 				}
 				// 3. Identify wrong movement direction
@@ -499,7 +508,8 @@ public class RoutingHelper {
 						route.getRouteService() == RouteService.DIRECT_TO || route.getRouteService() == RouteService.STRAIGHT;
 				boolean wrongMovementDirection = RoutingHelperUtils.checkWrongMovementDirection(currentLocation, prev, next);
 				if ((allowableDeviation > 0 && wrongMovementDirection && !isStraight
-						&& (currentLocation.distanceTo(routeNodes.get(currentRoute)) > allowableDeviation)) && !settings.DISABLE_WRONG_DIRECTION_RECALC.get()) {
+						&& (currentLocation.distanceTo(routeNodes.get(currentRoute)) > allowableDeviation))
+						&& offRoutePolicy.shouldRecalculateOnWrongDirection(gpxMode, settings.DISABLE_WRONG_DIRECTION_RECALC.get())) {
 					log.info("Recalculate route, because wrong movement direction: " + currentLocation.distanceTo(routeNodes.get(currentRoute))); //$NON-NLS-1$
 					isDeviatedFromRoute = true;
 					calculateRoute = true;

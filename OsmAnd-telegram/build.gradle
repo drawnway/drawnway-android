@@ -1,20 +1,15 @@
 apply plugin: 'com.android.application'
-apply plugin: 'kotlin-android'
 apply from: rootProject.file("versions.gradle")
 
 android {
-	compileSdk osmand_compileSdk
+	compileSdk = osmand_compileSdk
 	buildToolsVersion = osmand_buildToolsVersion
 	namespace = "net.osmand.telegram"
 
 	compileOptions {
-		sourceCompatibility = JavaVersion.VERSION_17
-		targetCompatibility = JavaVersion.VERSION_17
+		sourceCompatibility = JavaVersion.VERSION_21
+		targetCompatibility = JavaVersion.VERSION_21
 	}
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 
 	sourceSets {
 		main {
@@ -23,6 +18,8 @@ android {
 			jniLibs.srcDirs = ["libs"]
 			aidl.srcDirs = ["src"]
 			java.srcDirs = ["src"]
+			// built-in Kotlin does not read the Java source dirs
+			kotlin.srcDirs = ["src"]
 			resources.srcDirs = ["src"]
 			res.srcDirs = ["res"]
 			assets.srcDirs = ["assets"]
@@ -94,33 +91,20 @@ android {
 	}
 
 
-	lintOptions {
+	lint {
 		// use this line to check all rules except those listed
 		disable 'InvalidPackage'
 		disable 'MissingTranslation'
 	}
 
-	packagingOptions {
-		exclude 'META-INF/proguard/androidx-annotations.pro'
+	packaging {
+		resources {
+			excludes += 'META-INF/proguard/androidx-annotations.pro'
+		}
 	}
 	buildFeatures {
 		aidl true
 	}
-
-	applicationVariants.configureEach {
-		def variant = it
-		def taskName = variant.name.capitalize()
-		def mergeAssetsTaskName = "merge${taskName}Assets"
-		tasks.named(mergeAssetsTaskName).configure { osmandTask ->
-			println(osmandTask.getName())
-			osmandTask.dependsOn(collectFonts)
-		}
-		def mapSourceSetPathsName= "map${taskName}SourceSetPaths"
-		tasks.named(mapSourceSetPathsName).configure { osmandTask ->
-			println(osmandTask.getName())
-		}
-	}
-
 }
 
 tasks.register('downloadTdLibzip') {
@@ -157,13 +141,17 @@ tasks.register('collectExternalResources') {
 	dependsOn collectFonts
 }
 
-afterEvaluate {
-	android.applicationVariants.configureEach { variant ->
-		variant.javaCompileProvider.configure { compileTask ->
-			compileTask.dependsOn downloadPrebuiltTelegram, collectExternalResources
-		}
-		variant.preBuildProvider.configure { preBuildTask ->
-			preBuildTask.dependsOn downloadPrebuiltTelegram
+androidComponents {
+	onVariants(selector().all()) { variant ->
+		def cap = variant.name.capitalize()
+		tasks.configureEach { t ->
+			if (t.name == "merge${cap}Assets") {
+				t.dependsOn('collectFonts')
+			} else if (t.name == "compile${cap}JavaWithJavac") {
+				t.dependsOn('downloadPrebuiltTelegram', 'collectExternalResources')
+			} else if (t.name == "pre${cap}Build") {
+				t.dependsOn('downloadPrebuiltTelegram')
+			}
 		}
 	}
 }

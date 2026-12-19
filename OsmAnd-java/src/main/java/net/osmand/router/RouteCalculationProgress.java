@@ -45,8 +45,9 @@ public class RouteCalculationProgress implements Serializable {
 	public int unloadedTiles = 0;
 	public int loadedTiles = 0;
 	
-	public boolean isCancelled;
-	public boolean memoryLimitExceeded; // set with isCancelled when the memory guard stops the calculation
+	// set from the main thread or the memory guard, read by the routing thread
+	public volatile boolean isCancelled;
+	public volatile boolean memoryLimitExceeded; // set with isCancelled when the memory guard stops the calculation
 	public boolean requestPrivateAccessRouting;
 
 	public long routeCalculationStartTime;

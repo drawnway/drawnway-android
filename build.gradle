@@ -11,7 +11,7 @@ buildscript {
         }
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.10.1'
+        classpath 'com.android.tools.build:gradle:9.5.3'
         classpath 'com.google.gms:google-services:4.6.0'
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
         classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlin_version"
@@ -35,17 +35,25 @@ allprojects {
         systemProperty 'isAndroidBuild', 'true'
     }
     repositories {
+        // Google and Central first: they serve nearly everything. The other hosts are slow or flaky, so
+        // each one is asked only for the groups it publishes.
+        google()
+        mavenCentral()
         ivy {
             name = "OsmAndBinariesIvy"
             url = "https://builder.osmand.net"
             patternLayout {
                 artifact "ivy/[organisation]/[module]/[revision]/[artifact]-[revision].[ext]"
             }
+            content {
+                includeGroupByRegex 'net\\.osmand(\\..*)?'
+            }
         }
-        google()
-        mavenCentral()
         maven {
             url "https://jitpack.io"
+            content {
+                includeGroup 'com.github.HITGIF'
+            }
         }
         maven {
             url 'https://developer.huawei.com/repo/'
