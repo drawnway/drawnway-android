@@ -1,0 +1,30 @@
+# CodeRabbit review settings. Docs: https://docs.coderabbit.ai/reference/configuration
+language: "en-US"
+reviews:
+  profile: "chill"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches: ["main"]
+  path_filters:
+    - "!OsmAnd-java/src/main/java/net/osmand/binary/OsmandOdb.java"
+    - "!OsmAnd-java/src/main/java/com/google/protobuf/**"
+    - "!**/build/**"
+  path_instructions:
+    - path: "**/*.{java,kt}"
+      instructions: |
+        Android app forked from OsmAnd. Focus on correctness, threading (main thread work per
+        GPS fix, leaks), allocations on hot paths and battery use. Flag new code added to upstream
+        files when it could live in a Drawnway module instead.
+    - path: "**/res/values*/strings.xml"
+      instructions: |
+        Every new user-facing string needs both English (values/) and Brazilian Portuguese
+        (values-pt-rBR/).
+    - path: "**/*.gradle*"
+      instructions: |
+        Check for unpinned or snapshot dependencies, downloads without checksums and http URLs.
+chat:
+  auto_reply: true
